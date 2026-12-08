@@ -55,10 +55,9 @@ def count_trees_with_rotation(map):
 
             for n in range(1,max_size_horizontal):
                 for m in range(max_size_vertical):
-                    if y+m+n >= len(forest) or x-m < 0 or x+n-m < 0:
+                    if y+m+n >= len(forest) or x-m < 0:
                         continue
                     if forest[y+m][x+n] == 1 and forest[y+m+n][x+n-m] == 1 and forest[y+n][x-m] == 1:
-                        print(y,x,m,n)
                         # square!
                         squares += 1
     return squares
@@ -176,24 +175,16 @@ def tests():
     ##.##
     .#.#.
     .##.#"""), 5)
-    test_case(count_trees_with_rotation("""#####
-    #####
-    #####
-    #####
-    #####"""), 196)
+    test_case(count_trees_with_rotation("""#######
+    #######
+    #######
+    #######
+    #######
+    #######
+    #######"""), 196)
 
 
 if __name__ == "__main__":
-    test_case(count_trees_with_rotation("""...#.
-    ..#.#
-    ...#.
-    .....
-    ....."""), 1)
-    test_case(count_trees_with_rotation("""#####
-    #####
-    #####
-    #####
-    #####"""), 196)
-    #tests()
-    #print("First", first())
-    #print("Second", second())
+    tests()
+    print("First", first())
+    print("Second", second())

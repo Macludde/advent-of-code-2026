@@ -7,7 +7,6 @@ def read_file(name):
         print(f"Error: file data/{name}.txt does not exist.")
         return ""
 
-
 def first():
     data = read_file("first")
     return ""

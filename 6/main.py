@@ -1,6 +1,4 @@
-from faulthandler import cancel_dump_traceback_later
 from math import floor, sqrt
-
 
 def read_file(name):
     try:
@@ -18,8 +16,9 @@ def add_to_graph(graph, source, targets):
     #graph[source] = sorted(set(graph[source])) # can maybe drop?
 
 
+type Graph = dict[int, list[int]]
 def build_graph(connections):
-    graph = {}
+    graph: Graph = {}
     for connection in connections:
         if len(connection.strip()) == 0:
             continue
@@ -31,7 +30,7 @@ def build_graph(connections):
             add_to_graph(graph, target, [source])
     return graph
 
-def corners(graph):
+def corners(graph: Graph)->set[int]:
     corners = set()
     for node in graph:
         if len(graph[node]) == 2:
@@ -72,17 +71,45 @@ def distance_between(graph, sources, target=None):
 
     return distances, last_added, None
 
-def unfold(graph):
+def unfold(graph)-> tuple[list[list[int]], dict[int, tuple[int,int]]]:
     items = len(graph)
     n = floor(sqrt(items))
+    one_corner = corners(graph).pop()
+    placed = set()
     assert n*n == items
-    matrix = [[-1] * n for i in range(n)]
-    for i, corner in enumerate(corners(graph)):
-        (0,0)
-        (0,n)
-        ()
-        matrix[i]
-    return matrix
+    matrix = [[-1] * n for _ in range(n)]
+    def get_pos(pos):
+        return matrix[pos[0]][pos[1]]
+    def set_pos(pos, value):
+        placed.add(value)
+        matrix[pos[0]][pos[1]] = value
+    set_pos((0,0),one_corner)
+    placed.add(one_corner)
+    for i in range(1,2*n):
+        for j in range(i+1):
+            x, y = i-j, j
+            if x >= n or y >= n:
+                continue
+            if x == 0:
+                possibilities = graph[get_pos((x,y-1))]
+                possibilities = [p for p in possibilities if p not in placed and len(graph[p]) < 4]
+                set_pos((x,y), possibilities[0])
+            elif y == 0:
+                possibilities = graph[get_pos((x-1,y))]
+                possibilities = [p for p in possibilities if p not in placed and len(graph[p]) < 4]
+                set_pos((x,y), possibilities[-1])
+            else:
+                possibilities_left = graph[get_pos((x-1,y))]
+                possibilities_top = graph[get_pos((x,y-1))]
+                possibilities = [p for p in possibilities_left if p in possibilities_top and p not in placed]
+                assert len(possibilities) == 1
+                set_pos((x,y), possibilities[0])
+    index: dict[int, tuple[int,int]] = {}
+    for i in range(len(matrix)):
+        for j in range(len(matrix[i])):
+            index[matrix[i][j]] = (i,j)
+
+    return matrix, index
 
 
 def in_center(connections):
@@ -103,7 +130,7 @@ def possible_coordinates(point, distance):
 def distance(coord1, coord2):
     return abs(coord2[0]-coord1[0]) + abs(coord2[1]-coord1[1])
 
-def second():
+def failed_second_distance_based():
     data = read_file("first")
     lines = data.split("\n")
     graph = build_graph(lines)
@@ -139,6 +166,37 @@ def second():
     print(output)
     return ""
 
+def new_coord(original, basis, vector):
+    return (original[0]*vector[0]+basis[0], original[1]*vector[1]+basis[1])
+
+def calculate_coord_system(matrix, index, points: list[tuple[int, tuple[int,int]]]):
+    o1 = index[points[0][0]]
+    p1 = points[0][1]
+    o2 = index[points[1][0]]
+    p2 = points[1][1]
+    o3 = index[points[2][0]]
+    p3 = points[2][1]
+    # possible vectors = (1,1), (1, -1), (-1, -1), (-1, 1)
+    for vector in [(1,1), (1,-1), (-1, -1), (-1, 1)]:
+        basis = (p1[0]-o1[0]*vector[0], p1[1]-o1[1]*vector[1])
+        if new_coord(o2, basis, vector) != p2:
+           continue
+        if new_coord(o3, basis, vector) != p3:
+           continue
+        return basis, vector
+    return (-1, -1), (-1, -1)
+
+def mirror(matrix, index):
+    return matrix, index
+
+def second():
+    data = read_file("first")
+    lines = data.split("\n")
+    graph = build_graph(lines)
+    matrix, index = unfold(graph)
+    basis, vector = calculate_coord_system(matrix, index, [(1, (47,30)),(2, (29,59)), (3,(56,35))])
+    return new_coord(index[2026], basis, vector)
+
 def test_case(actual, expected):
     if str(actual) != str(expected):
         print(f"### TEST FAILED ###\n  ACTUAL: {actual}\nEXPECTED: {expected}")
@@ -153,6 +211,7 @@ def tests():
 3-1
 8-3"""
     graph = build_graph(input.split("\n"))
+    matrix, index = unfold(graph)
     distances, last_added, _ = calculate_distances(graph)
 
     test_case(sorted(graph[1]), [3,4,6])

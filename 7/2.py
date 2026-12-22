@@ -1,3 +1,4 @@
+from random import gauss
 import re
 
 def read_file(name):
@@ -60,96 +61,68 @@ def parse_instruction(instruction)->Instruction:
 def split_instructions(text):
     return [i.strip() for i in text.split("\n") if len(i.strip()) > 0]
 
+type Part = tuple[str, str, float] | tuple[str, str] # [token, is_y, amount]
+
 def apply_intructions(instructions):
-    index: dict[str, Point] = {}
-    needs: dict[str, list[Instruction]] = {} # char is needed for the instructions in its place. needs[char] finds instructions that depends on it.
-    dependencies: dict[str, list[str]] = {} # dict[A,[B,C]]. A is halfway between B and C. A requires B and C. dependencies[char] finds what needs to be solved first
-    reverse_dependencies: dict[str, list[str]] = {}
-    def add_dependency(required_by, char):
-        if required_by not in dependencies:
-            dependencies[required_by] = []
-        dependencies[required_by].append(char)
-        if char not in reverse_dependencies:
-            reverse_dependencies[char] = []
-        reverse_dependencies[char].append(required_by)
-    def record_needs(char, instr, required_by: str):
-        if char not in needs:
-            needs[char] = []
-        needs[char].append(instr)
-
-    def fulfilled_need(char):
-        if char not in needs or len(needs[char]) == 0:
+    parsed_instructions = []
+    tokens = {}
+    def add_token(token):
+        if token in tokens:
             return
-        instructions = needs[char]
-        needs[char] = []
-        for i in instructions:
-            apply_instruction(i)
-
-    def apply_instruction(instr: Instruction):
-        type, parsed = instr
-        if type == 0:
-            index[parsed[0]] = Point(parsed[1], parsed[2])
-            fulfilled_need(parsed[0])
-        elif type == 1:
-            add_dependency(parsed[0], parsed[5])
-            x = parsed[2] if parsed[1] == "+" else -int(parsed[2])
-            y = parsed[4] if parsed[3] == "+" else -int(parsed[4])
-            if parsed[5] in index and parsed[0] not in index:
-                index[parsed[0]] = index[parsed[5]] + Point(x, y)
-                fulfilled_need(parsed[0])
-            elif parsed[0] in index and parsed[5] not in index:
-                index[parsed[5]] = index[parsed[0]] - Point(x, y)
-                fulfilled_need(parsed[5])
-            elif parsed[5] in index and parsed[0] in index:
-                # noop
-                ...
-            else:
-                record_needs(parsed[5], instr, parsed[0])
-                record_needs(parsed[0], instr, parsed[5])
-        elif type == 2:
-            # 0 = 1 -> halfway to -> 2
-            # 2 = 0 + (0 - 1)
-            # 1 = 0 + (0 - 2)
-            add_dependency(parsed[0], parsed[1])
-            add_dependency(parsed[0], parsed[2])
-            if parsed[1] in index:
-                if parsed[2] in index:
-                    index[parsed[0]] = index[parsed[1]].halfway_to(index[parsed[2]])
-                    fulfilled_need(parsed[0])
-                elif parsed[0] in index:
-                    index[parsed[2]] = index[parsed[0]] + (index[parsed[0]] - index[parsed[1]])
-                    fulfilled_need(parsed[2])
-                else:
-                    record_needs(parsed[2], instr, parsed[0])
-            else:
-                if parsed[0] in index:
-                    if parsed[2] in index:
-                        index[parsed[1]] = index[parsed[0]] + (index[parsed[0]] - index[parsed[2]])
-                        fulfilled_need(parsed[1])
-                    else:
-                        record_needs(parsed[2], instr, parsed[1])
-                else:
-                    # none exist yet
-                    record_needs(parsed[1], instr, parsed[0])
+        tokens[token] = len(tokens)
     for i in instructions:
         instr = parse_instruction(i)
-        apply_instruction(instr)
+        parsed_instructions.append(instr)
+        type, parsed = instr
+        if type == 0:
+            add_token(parsed[0])
+        elif type == 1:
+            add_token(parsed[0])
+            add_token(parsed[5])
+        else:
+            add_token(parsed[0])
+            add_token(parsed[1])
+            add_token(parsed[2])
 
-    # build chain
-    def print_chain(start: str):
-        print("### " + start)
-        step = set([(start, start in index)])
-        print(step)
-        print("chain dependents")
-        while len(step) > 0:
-            step = set([(ni, ni in index) for n in step if n[0] in dependencies for ni in dependencies[n[0]]])
-            print(step)
-        step = set([(start, start in index)])
-        print("chain reverse")
-        while len(step) > 0:
-            step = set([(ni, ni in index) for n in step if n[0] in reverse_dependencies for ni in reverse_dependencies[n[0]]])
-            print(step)
-    print_chain("X")
+
+    equations: list[list[float]] = []
+    index: dict[str, Point] = {}
+    def empty_equation()->list[float]:
+        return [0] * (len(tokens) * 2 + 1) # 2 values per token (x and y) + answer
+
+    def add_equation(parts: list[Part], result: float):
+        equation = empty_equation()
+        for part in parts:
+            token = part[0]
+            dim = part[1]
+            equation[tokens[token]*2+(1 if dim == 'y' else 0)] = part[2] if len(part) == 3 else 1
+        equation[-1] = result
+        equations.append(equation)
+
+
+    for type, parsed in parsed_instructions:
+        if type == 0:
+            # A = (x,y)
+            A, x, y = parsed
+            add_equation([(A, 'x')], float(x))
+            add_equation([(A, 'y')], float(y))
+        elif type == 1:
+            # A = (x,y) + B
+            # A - B = (x,y)
+            A, x_sign, x, y_sign, y, B = parsed
+            x = float(x) if x_sign == "+" else -float(x)
+            y = float(y) if y_sign == "+" else -float(y)
+            add_equation([(A, 'x'), (B, 'x', -1)], x)
+            add_equation([(A, 'y'), (B, 'y', -1)], y)
+        else:
+            # A = (B + C) / 2
+            # 2A = B + C => 2A - B - C = 0
+            A, B, C = parsed
+            add_equation([(A, 'x', 2), (B, 'x', -1), (C, 'x', -1)], 0)
+            add_equation([(A, 'y', 2), (B, 'y', -1), (C, 'y', -1)], 0)
+    print(len(tokens))
+    print(len(equations))
+    print(gauss)
 
     return index
 
@@ -220,6 +193,8 @@ D is between E and B"""
     test_case(index["B"], (8, 24))
     test_case(index["D"], (4, 36))
     test_case(index["E"], (4, 36))
+    test_case(index["W"], (4, 36))
+    test_case(index["X"], (1, 33))
 
 
 if __name__ == "__main__":

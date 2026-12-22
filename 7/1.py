@@ -63,18 +63,10 @@ def split_instructions(text):
 def apply_intructions(instructions):
     index: dict[str, Point] = {}
     needs: dict[str, list[Instruction]] = {} # char is needed for the instructions in its place. needs[char] finds instructions that depends on it.
-    dependencies: dict[str, list[str]] = {} # dict[A,[B,C]]. A is halfway between B and C. A requires B and C. dependencies[char] finds what needs to be solved first
-    reverse_dependencies: dict[str, list[str]] = {}
     def record_needs(char, instr, required_by: str):
         if char not in needs:
             needs[char] = []
         needs[char].append(instr)
-        if required_by not in dependencies:
-            dependencies[required_by] = []
-        dependencies[required_by].append(char)
-        if char not in reverse_dependencies:
-            reverse_dependencies[char] = []
-        reverse_dependencies[char].append(required_by)
 
     def fulfilled_need(char):
         if char not in needs or len(needs[char]) == 0:
@@ -90,13 +82,14 @@ def apply_intructions(instructions):
             index[parsed[0]] = Point(parsed[1], parsed[2])
             fulfilled_need(parsed[0])
         elif type == 1:
-            if parsed[5] in index:
+            if parsed[5] in index and parsed[0] not in index:
                 x = parsed[2] if parsed[1] == "+" else -int(parsed[2])
                 y = parsed[4] if parsed[3] == "+" else -int(parsed[4])
                 index[parsed[0]] = index[parsed[5]] + Point(x, y)
                 fulfilled_need(parsed[0])
             else:
                 record_needs(parsed[5], instr, parsed[0])
+                record_needs(parsed[0], instr, parsed[5])
         elif type == 2:
             if parsed[1] in index:
                 if parsed[2] in index:
@@ -110,21 +103,7 @@ def apply_intructions(instructions):
         instr = parse_instruction(i)
         apply_instruction(instr)
 
-    left = [n for n in needs if len(n) > 0 and n not in index]
-    # build chain
-    next: set[str] = set(["x"])
-    chain = []
-    while len(next) > 0:
-        chain.append(list(next))
-        next = set([ni for n in next if n in dependencies for ni in dependencies[n]])
-    print("chain dependents", chain)
-    chain = []
-    while len(next) > 0:
-        chain.append(list(next))
-        next = set([ni for n in next if n in reverse_dependencies for ni in reverse_dependencies[n]])
-    print("chain dependents", chain)
 
-    print(left)
     return index
 
 def first():
@@ -133,14 +112,6 @@ def first():
     index = apply_intructions(instructions)
 
     return index["SHOVEL"]
-
-
-def second():
-    data = read_file("first")
-    instructions = split_instructions(data)
-    index = apply_intructions(instructions)
-
-    return index["KBH"]
 
 
 def test_case(actual, expected, name=None):
@@ -180,4 +151,3 @@ D is between E and B"""
 if __name__ == "__main__":
     tests()
     print("First", first())
-    print("Second", second())
